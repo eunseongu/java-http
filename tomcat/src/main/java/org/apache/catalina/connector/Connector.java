@@ -6,7 +6,6 @@ import java.net.ServerSocket;
 import java.net.Socket;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.concurrent.TimeUnit;
 import org.apache.coyote.http11.Http11Processor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -77,17 +76,26 @@ public class Connector implements Runnable {
 
     public void stop() {
         stopped = true;
+        log.info("Shutting down Web Application Server...");
         try {
-            executorService.shutdown();
-            if (executorService.awaitTermination(30, TimeUnit.SECONDS)) {
-                executorService.shutdownNow();
-            }
             serverSocket.close();
         } catch (IOException e) {
-            log.error(e.getMessage(), e);
-        } catch (InterruptedException e) {
-            throw new RuntimeException(e);
+            log.error("Error closing server socket", e);
         }
+
+        executorService.shutdown();
+        try {
+            if (!executorService.awaitTermination(10, java.util.concurrent.TimeUnit.SECONDS)) {
+                log.warn("Forcing shutdown of remaining tasks...");
+                executorService.shutdownNow();
+            }
+        } catch (InterruptedException e) {
+            log.warn("Shutdown interrupted, forcing immediate termination.");
+            executorService.shutdownNow();
+            Thread.currentThread().interrupt();
+        }
+
+        log.info("Web Application Server stopped.");
     }
 
     private int checkPort(final int port) {
